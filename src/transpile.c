@@ -145,10 +145,11 @@ transpile_bytecode(
     case BOP_FGET:
         reg_arg |= bc.arg;
         t = "inst%d: // FGET\n"
-            "    s%d = object_ref(frame_get(FRAME, %d));\n"
-            "    check_uninit(s%d, \"%s\");\n";
+            "    tmp = frame_get(FRAME, %d);\n"
+            "    check_uninit(tmp, \"%s\");\n"
+            "    s%d = object_ref(tmp);\n";
         const char* code_str = tree->id_code_str_map[reg_arg];
-        sprintf(buffer, t, bci, ss, reg_arg, ss, code_str);
+        sprintf(buffer, t, bci, reg_arg, code_str, ss);
         break;
     case BOP_FSET:
         reg_arg |= bc.arg;
@@ -178,14 +179,14 @@ transpile_bytecode(
         t = "inst%d: // BF_OR_POP\n"
             "    if (!object_to_bool(s%d))\n        goto inst%d;\n"
             "    else\n        s%d = object_deref(s%d);\n";
-        sprintf(buffer, t, bci, ssm1, reg_arg, ssm1, ssm1);
+        sprintf(buffer, t, bci, ssm1, bci + reg_arg + 1, ssm1, ssm1);
         break;
     case BOP_BT_OR_POP:
         reg_arg |= bc.arg;
         t = "inst%d: // BT_OR_POP\n"
             "    if (object_to_bool(s%d))\n        goto inst%d;\n"
             "    else\n        s%d = object_deref(s%d);\n";
-        sprintf(buffer, t, bci, ssm1, reg_arg, ssm1, ssm1);
+        sprintf(buffer, t, bci, ssm1, bci + reg_arg + 1, ssm1, ssm1);
         break;
     case BOP_MAKE_FUNCT:
         reg_arg |= bc.arg;
@@ -205,8 +206,8 @@ transpile_bytecode(
         break;
     case BOP_NOT:
         t = "inst%d:// NOT\n"
-            "    tmp = !object_to_bool(s%d);\n"
-            "    object_deref(s%d)\n    s%d = tmp;\n";
+            "    tmp = from_number(!object_to_bool(s%d));\n"
+            "    object_deref(s%d);\n    s%d = tmp;\n";
         sprintf(buffer, t, bci, ssm1, ssm1, ssm1);
         break;
     case BOP_CEIL:
@@ -231,17 +232,17 @@ transpile_bytecode(
         break;
     case BOP_COND_CALL:
         t = "inst%d: // COND_CALL\n"
-            "    if (%s->type == TYPE_CALL) {\n"
-            "        exec_call(FRAME, &tmp, &s%d, &NULL_OBJPTR);\n"
+            "    if (s%d->type == TYPE_CALL) {\n"
+            "        exec_call(FRAME, &tmp, &s%d, (object_t**)&NULL_OBJPTR);\n"
             "        object_deref(s%d);\n        s%d = tmp;\n"
             "    }";
         sprintf(buffer, t, bci, ssm1, ssm1, ssm1, ssm1);
         break;
     case BOP_SWAP:
         t = "inst%d: // SWAP\n"
-            "    tmp = s%d->as.right;\n"
-            "    s%d->as.right = s%d->as.left;\n"
-            "    s%d->as.left = tmp;\n";
+            "    tmp = s%d->as.pair.right;\n"
+            "    s%d->as.pair.right = s%d->as.pair.left;\n"
+            "    s%d->as.pair.left = tmp;\n";
         sprintf(buffer, t, bci, ssm1, ssm1, ssm1, ssm1);
         break;
     case BOP_EXP:
@@ -354,21 +355,24 @@ transpile_bytecode(
             "        exit(EXIT_FAILURE);\n"
             "    }\n"
             "    s%d->as.callable.arg_code = %d;\n";
-        snprintf(buffer, BC_BUFFER_SIZE, t, bci, ssm1, ssm1, reg_arg);
+        snprintf(
+            buffer, BC_BUFFER_SIZE, t, bci, ssm1, ssm1,
+            tree->tokens.data[reg_arg].code
+        );
         break;
     case BOP_COND_PGET:
         t = "inst%d: // COND_PGET\n"
-            "    tmp = "
-            "object_to_bool(s%d) ? as_pair(s%s).left : as_pair(s%s).right;\n"
+            "    tmp = object_ref("
+            "object_to_bool(s%d) ? as_pair(s%d).left : as_pair(s%d).right);\n"
             "    object_deref(s%d);\n    object_deref(s%d);\n    s%d = tmp;\n";
         sprintf(buffer, t, bci, ssm2, ssm1, ssm1, ssm2, ssm1, ssm2);
         break;
     case BOP_COND_PCALL:
         t = "inst%d: // COND_PCALL\n"
-            "    tmp = "
-            "object_to_bool(s%d) ? as_pair(s%s).left : as_pair(s%s).right;\n"
+            "    tmp = object_ref("
+            "object_to_bool(s%d) ? as_pair(s%d).left : as_pair(s%d).right);\n"
             "    if (tmp->type == TYPE_CALL) {\n"
-            "        exec_call(FRAME, tmp, tmp, &NULL_OBJPTR);\n"
+            "        exec_call(FRAME, &tmp, &tmp, (object_t**)&NULL_OBJPTR);\n"
             "    }\n"
             "    object_deref(s%d);\n    object_deref(s%d);\n    s%d = tmp;\n";
         sprintf(buffer, t, bci, ssm2, ssm1, ssm1, ssm2, ssm1, ssm2);
@@ -416,8 +420,8 @@ transpile_bytecode_section(
 #ifdef ENABLE_DEBUG_LOG
     if (global_is_enable_debug_log) {
         printf(
-            "// transpile_bytecode_section: %d ~ %d (%d)\n"
-            "// stack_size_max: %d\n",
+            "// [DEBUG] transpile_bytecode_section: %d ~ %d (%d)\n"
+            "// [DEBUG] stack_size_max: %d\n",
             bc_start, bc_end, bc_count, stack_size_max
         );
     }
@@ -465,7 +469,7 @@ transpile_bytecode_section(
         } else {
 #ifdef ENABLE_DEBUG_LOG
             if (global_is_enable_debug_log) {
-                printf("// bytecode: ");
+                printf("// [DEBUG] bytecode: ");
                 bytecode_print(bc);
                 printf(" | stack_size: %d\n", stack_size);
                 fflush(stdout);

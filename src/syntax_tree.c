@@ -322,12 +322,12 @@ syntax_tree_optimatize(syntax_tree_t* tree)
 }
 
 dynarr_bytecode_t
-syntax_tree_compile(const syntax_tree_t* tree, const int root_index)
+syntax_tree_compile(const syntax_tree_t* tree, const int cur_index)
 {
     dynarr_bytecode_t output = dynarr_bytecode_new();
     dynarr_bytecode_t left_code;
     dynarr_bytecode_t right_code;
-    token_t cur_token = tree->tokens.data[root_index];
+    token_t cur_token = tree->tokens.data[cur_index];
     linecol_t cur_pos = cur_token.pos;
     bytecode_op_code_enum bop_code;
     int left_index, right_index;
@@ -341,8 +341,8 @@ syntax_tree_compile(const syntax_tree_t* tree, const int root_index)
     }
 #endif
 
-    if (tree->literals[root_index] != NULL) {
-        bytecode_array_extend(&output, BOP_PUSH_LIT, root_index, cur_pos);
+    if (tree->literals[cur_index] != NULL) {
+        bytecode_array_extend(&output, BOP_PUSH_LIT, cur_index, cur_pos);
         return output;
     } else if (cur_token.type == TOK_ID) {
         bytecode_array_extend(&output, BOP_FGET, cur_token.code, cur_pos);
@@ -350,8 +350,8 @@ syntax_tree_compile(const syntax_tree_t* tree, const int root_index)
     }
 
     bop_code = op_to_bop_code(cur_token.code);
-    left_index = tree->lefts[root_index];
-    right_index = tree->rights[root_index];
+    left_index = tree->lefts[cur_index];
+    right_index = tree->rights[cur_index];
 
     switch (cur_token.code) {
     case OP_MAKE_FUNCT:

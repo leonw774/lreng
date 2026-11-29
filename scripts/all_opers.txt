@@ -79,7 +79,7 @@ f = { output('F') };
 debug(f);
 g = a => f;
 debug(g);
-h = x => x + 1;
+h = x => { x + 1 };
 debug(h 5);
 debug(h $ 5);
 
@@ -101,8 +101,8 @@ debug(cg1);
 cg2 = 0 ? (7, 9);
 debug(cg2);
 cand = 0 && (output('T'); output('\n'));
-debug(b3);
+debug(cand);
 cor = 1 || (output('F'); output('\n'));
-debug(b4);
+debug(cor);
 
 output('e'); output('n'); output('d'); output('\n')

@@ -127,7 +127,7 @@ compile(
 
         execvp("gcc", cc_args);
         /* because execvp exits if success and only return if failed */
-        perror("gcc filed\n");
+        perror("gcc failed\n");
         _exit(127);
     }
 

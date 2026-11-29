@@ -95,7 +95,9 @@ bytecode_print(const bytecode_t bc)
     printed_bytes_count
         += printf("%12s (%2d)", BYTECODE_OP_NAMES[bc.op], bc.op);
     if (bytecode_has_arg(bc.op)) {
-        printed_bytes_count += printf(" %4u", bc.arg);
+        printed_bytes_count += printf(" %3u", bc.arg);
+    } else {
+        printed_bytes_count += printf("    ");
     }
     return printed_bytes_count;
 }
